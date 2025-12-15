@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>Responsive Map Dashboard</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+
+    <style>
+      /* =========================================
+         1. CSS Variables & Reset
+         ========================================= */
+      :root {
+        --primary-color: #3b82f6;
+        --primary-hover: #2563eb;
+        --success-color: #10b981;
+        --success-hover: #059669;
+        --warning-color: #f59e0b;
+        --danger-color: #ef4444;
+        --bg-color: #f3f4f6;
+        --sidebar-bg: #ffffff;
+        --text-main: #1f2937;
+        --text-sub: #6b7280;
+        --border-color: #e5e7eb;
+
+        --radius: 8px;
+        --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+        --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+      }
+
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent; /* Removes highlight on touch */
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        width: 100%;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          Helvetica, Arial, sans-serif;
+        background: var(--bg-color);
+        color: var(--text-main);
+      }
+
+      /* =========================================
+         2. Responsive Layout Grid
+         ========================================= */
+      body {
+        display: flex;
+        flex-direction: row; /* Default: Side-by-side (Laptop/Desktop) */
+        overflow: hidden; /* Prevent body scroll on desktop */
+      }
+
+      /* Map Container */
+      #map {
+        flex: 1; /* Takes up all remaining space */
+        height: 100%;
+        width: 100%;
+        z-index: 1;
+      }
+
+      /* Sidebar Container */
+      #sidebar {
+        width: 400px; /* Fixed width for Desktop */
+        min-width: 300px;
+        background: var(--sidebar-bg);
+        padding: 24px;
+        box-shadow: -4px 0 15px rgba(0, 0, 0, 0.05);
+        overflow-y: auto; /* Internal scrolling for sidebar */
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+        z-index: 2;
+        height: 100%;
+      }
+
+      /* =========================================
+         3. UI Components
+         ========================================= */
+      h3 {
+        margin: 0 0 12px 0;
+        font-size: 14px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--text-sub);
+        font-weight: 700;
+        border-bottom: 1px solid var(--border-color);
+        padding-bottom: 8px;
+      }
+
+      input,
+      textarea {
+        width: 100%;
+        padding: 12px 16px;
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius);
+        font-size: 16px;
+        background-color: #f9fafb;
+        transition: all 0.2s ease-in-out;
+        color: var(--text-main);
+        font-family: inherit;
+      }
+
+      /* Disabled state for Input during loading */
+      input:disabled {
+        background-color: #e5e7eb;
+        color: #9ca3af;
+        cursor: not-allowed;
+      }
+
+      textarea {
+        resize: vertical;
+        min-height: 80px;
+      }
+
+      input:focus,
+      textarea:focus {
+        outline: none;
+        border-color: var(--primary-color);
+        background-color: #fff;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+      }
+
+      button {
+        padding: 14px 20px;
+        border: none;
+        border-radius: var(--radius);
+        cursor: pointer;
+        font-size: 15px;
+        font-weight: 600;
+        transition: transform 0.1s ease, background-color 0.2s;
+        box-shadow: var(--shadow-sm);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+      }
+
+      button:active {
+        transform: scale(0.98);
+      }
+
+      /* Disabled Button State */
+      button:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+        transform: none;
+      }
+
+      #searchBtn {
+        background-color: var(--primary-color);
+        color: white;
+        width: 100%;
+        margin-top: 8px;
+      }
+      #searchBtn:hover {
+        background-color: var(--primary-hover);
+      }
+      #searchBtn:disabled:hover {
+        background-color: var(--primary-color);
+      } /* No hover effect when disabled */
+
+      #saveBtn {
+        background-color: var(--success-color);
+        color: white;
+        width: 100%;
+        margin-top: 8px;
+      }
+      #saveBtn:hover {
+        background-color: var(--success-hover);
+      }
+
+      /* LOADING SPINNER ANIMATION */
+      .spinner {
+        border: 3px solid rgba(255, 255, 255, 0.3);
+        border-radius: 50%;
+        border-top: 3px solid #ffffff;
+        width: 18px;
+        height: 18px;
+        animation: spin 1s linear infinite;
+        margin-right: 10px;
+      }
+
+      @keyframes spin {
+        0% {
+          transform: rotate(0deg);
+        }
+        100% {
+          transform: rotate(360deg);
+        }
+      }
+
+      /* Info Panel */
+      #info-panel {
+        background: #eff6ff;
+        padding: 16px;
+        border-radius: var(--radius);
+        border: 1px solid #dbeafe;
+        font-size: 14px;
+        color: var(--text-main);
+        line-height: 1.5;
+      }
+      #info-panel b {
+        color: var(--primary-color);
+      }
+
+      /* Saved List */
+      #saved-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .saved-location {
+        background: white;
+        border: 1px solid var(--border-color);
+        padding: 16px;
+        border-radius: var(--radius);
+        transition: box-shadow 0.2s ease;
+      }
+      .saved-location:hover {
+        box-shadow: var(--shadow-md);
+        border-color: #d1d5db;
+      }
+      .saved-location b {
+        font-size: 14px;
+        color: var(--text-main);
+        display: block;
+        margin-bottom: 6px;
+        font-family: monospace;
+      }
+      .saved-location i {
+        font-style: normal;
+        font-size: 15px;
+        color: var(--text-sub);
+        display: block;
+        margin-bottom: 12px;
+        word-wrap: break-word;
+      }
+
+      .btn-row {
+        display: flex;
+        gap: 8px;
+        margin-top: 10px;
+        border-top: 1px solid #f3f4f6;
+        padding-top: 10px;
+      }
+      .btn-row button {
+        padding: 10px 12px;
+        font-size: 13px;
+        flex: 1;
+      }
+
+      .go-btn {
+        background-color: #eff6ff;
+        color: var(--primary-color);
+      }
+      .edit-btn {
+        background-color: #fffbeb;
+        color: var(--warning-color);
+      }
+      .delete-btn {
+        background-color: #fef2f2;
+        color: var(--danger-color);
+      }
+
+      /* =========================================
+         4. MEDIA QUERIES
+         ========================================= */
+      @media (max-width: 900px) {
+        body {
+          flex-direction: column;
+          height: auto;
+          overflow: auto;
+        }
+        #map {
+          height: 50vh;
+          min-height: 350px;
+          width: 100%;
+          flex: none;
+        }
+        #sidebar {
+          width: 100%;
+          height: auto;
+          flex: none;
+          box-shadow: 0 -4px 10px rgba(0, 0, 0, 0.05);
+          padding-bottom: 50px;
+        }
+      }
+
+      @media (min-width: 1600px) {
+        body {
+          font-size: 18px;
+        }
+        #sidebar {
+          width: 500px;
+          padding: 40px;
+        }
+        h3 {
+          font-size: 18px;
+        }
+        input,
+        textarea,
+        button {
+          font-size: 18px;
+          padding: 16px 20px;
+        }
+        .saved-location b {
+          font-size: 16px;
+        }
+        .saved-location i {
+          font-size: 18px;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <div id="map"></div>
+
+    <div id="sidebar">
+      <div>
+        <h3>Search</h3>
+        <input
+          type="text"
+          id="searchAddress"
+          placeholder="Enter address, area, place..."
+        />
+        <button id="searchBtn">Search Location</button>
+      </div>
+
+      <div>
+        <h3>Details</h3>
+        <textarea
+          id="comment"
+          placeholder="Add a note about this place..."
+        ></textarea>
+        <button id="saveBtn">Save Location</button>
+      </div>
+
+      <div id="info-panel">Click on the map to select a location.</div>
+
+      <div>
+        <h3>Saved Locations</h3>
+        <div id="saved-list"></div>
+      </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <script>
+      // 1. INIT MAP
+      const map = L.map("map").setView([12.9716, 77.5946], 13);
+
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "© OpenStreetMap",
+      }).addTo(map);
+
+      let currentMarker = null;
+      let savedLocations = JSON.parse(localStorage.getItem("locations")) || [];
+      renderSavedList();
+
+      // 2. CLICK ON MAP
+      map.on("click", function (e) {
+        placeMarker(e.latlng.lat, e.latlng.lng);
+        updateInfo(e.latlng.lat, e.latlng.lng, false);
+      });
+
+      function placeMarker(lat, lng) {
+        if (currentMarker) map.removeLayer(currentMarker);
+        currentMarker = L.marker([lat, lng]).addTo(map);
+      }
+
+      function updateInfo(lat, lng, isSearch) {
+        const title = isSearch ? "Search Result" : "Selected Location";
+        const subtext = isSearch
+          ? "<br><small>(Click map to place a marker here)</small>"
+          : "";
+        document.getElementById("info-panel").innerHTML = `
+          <b>${title}:</b><br> 
+          Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}
+          ${subtext}
+        `;
+      }
+
+      // 3. SEARCH FUNCTIONALITY WITH LOADING STATE
+      async function performSearch() {
+        const queryInput = document.getElementById("searchAddress");
+        const searchBtn = document.getElementById("searchBtn");
+        const query = queryInput.value.trim();
+
+        if (!query) return alert("Enter address to search");
+
+        // A. START LOADING STATE
+        const originalBtnText = searchBtn.innerText;
+        searchBtn.innerHTML = `<div class="spinner"></div> Searching...`;
+        searchBtn.disabled = true;
+        queryInput.disabled = true;
+        document.body.style.cursor = "wait"; // Change cursor to loading icon
+
+        const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(
+          query
+        )}`;
+
+        try {
+          const res = await fetch(url);
+          const data = await res.json();
+
+          if (data.length === 0) {
+            alert("No location found");
+          } else {
+            const lat = parseFloat(data[0].lat);
+            const lon = parseFloat(data[0].lon);
+
+            // Zoom 11 (Area View)
+            map.setView([lat, lon], 11);
+            updateInfo(lat, lon, true);
+          }
+        } catch (err) {
+          console.error(err);
+          alert("Error fetching location data. Please check your connection.");
+        } finally {
+          // B. END LOADING STATE (Runs whether success or error)
+          searchBtn.innerText = originalBtnText;
+          searchBtn.disabled = false;
+          queryInput.disabled = false;
+          document.body.style.cursor = "default";
+
+          // Keep focus on input
+          queryInput.focus();
+        }
+      }
+
+      document
+        .getElementById("searchBtn")
+        .addEventListener("click", performSearch);
+      document
+        .getElementById("searchAddress")
+        .addEventListener("keypress", function (e) {
+          if (e.key === "Enter") performSearch();
+        });
+
+      // 4. SAVE LOCATION
+      document.getElementById("saveBtn").addEventListener("click", () => {
+        if (!currentMarker)
+          return alert("Please click on the map to select a location first.");
+        const comment = document.getElementById("comment").value.trim();
+
+        const loc = {
+          lat: currentMarker.getLatLng().lat,
+          lng: currentMarker.getLatLng().lng,
+          comment: comment || "No description provided",
+        };
+
+        savedLocations.push(loc);
+        localStorage.setItem("locations", JSON.stringify(savedLocations));
+        document.getElementById("comment").value = "";
+        renderSavedList();
+      });
+
+      // 5. RENDER LIST
+      function renderSavedList() {
+        const list = document.getElementById("saved-list");
+        list.innerHTML = "";
+
+        if (savedLocations.length === 0) {
+          list.innerHTML =
+            "<div style='color:var(--text-sub); font-style:italic; font-size:14px; text-align:center;'>No saved locations yet.</div>";
+          return;
+        }
+
+        savedLocations.forEach((loc, index) => {
+          const div = document.createElement("div");
+          div.className = "saved-location";
+          div.innerHTML = `
+            <b>${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}</b>
+            <i>${loc.comment}</i>
+            <div class="btn-row">
+              <button class="go-btn" onclick="goToLocation(${index})">Go</button>
+              <button class="edit-btn" onclick="editLocation(${index})">Edit</button>
+              <button class="delete-btn" onclick="deleteLocation(${index})">Delete</button>
+            </div>
+          `;
+          list.appendChild(div);
+        });
+      }
+
+      // 6. ACTIONS
+      function goToLocation(index) {
+        const loc = savedLocations[index];
+        map.setView([loc.lat, loc.lng], 16);
+        placeMarker(loc.lat, loc.lng);
+        currentMarker.bindPopup(loc.comment).openPopup();
+        updateInfo(loc.lat, loc.lng, false);
+
+        if (window.innerWidth < 900) {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      }
+
+      function editLocation(index) {
+        const newComment = prompt(
+          "Edit your note:",
+          savedLocations[index].comment
+        );
+        if (newComment === null) return;
+        savedLocations[index].comment =
+          newComment.trim() || "No description provided";
+        localStorage.setItem("locations", JSON.stringify(savedLocations));
+        renderSavedList();
+      }
+
+      function deleteLocation(index) {
+        if (!confirm("Are you sure you want to delete this location?")) return;
+        savedLocations.splice(index, 1);
+        localStorage.setItem("locations", JSON.stringify(savedLocations));
+        renderSavedList();
+      }
+    </script>
+  </body>
+</html>
